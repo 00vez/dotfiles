@@ -63,6 +63,32 @@ exec zsh -l
 
 Fehlt ein Tool, meldet `f`, `t`, `i`, `catm` den passenden Install-Befehl für dein OS.
 
+
+## Gerätespezifische Konfiguration
+
+Optionale lokale Einstellungen können in `~/.zshrc.extra` hinterlegt werden.
+Die Datei wird am Ende der `.zshrc` automatisch geladen, sofern sie existiert.
+Dadurch lassen sich bestehende Einstellungen ergänzen oder überschreiben,
+ohne die versionierte `.zshrc` zu verändern.
+
+```bash
+# Eigene Aliase
+alias docker='sudo docker'
+
+# Lokale Binaries bevorzugen (ohne doppelte PATH-Einträge)
+typeset -U path
+path=("$HOME/custom/bin" $path)
+
+# Umgebungsvariablen
+export EDITOR=nano
+``
+
+Änderungen werden mit `reload` übernommen.
+
+Die `.zshrc.extra` liegt außerhalb des Git-Repositorys und bleibt bei
+Git-Updates erhalten. Die bestehende `.zshrc.local` bleibt weiterhin
+für den gerätespezifischen Prompt-Namen reserviert.
+
 ## Befehle (zsh)
 
 | Befehl | Typ | Beschreibung |

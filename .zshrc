@@ -702,3 +702,8 @@ catm() {
     mdcat "$@"
   fi
 }
+
+# --- Machine-specific overrides -------------------------------------
+if [[ -r "$HOME/.zshrc.extra" ]]; then
+  source "$HOME/.zshrc.extra"
+fi
