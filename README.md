@@ -95,8 +95,9 @@ für den gerätespezifischen Prompt-Namen reserviert.
 |--------|-----|--------------|
 | `f <args>` | Funktion | Dateisuche ohne versteckte Dateien |
 | `ff <args>` | Funktion | Wie `f`, inkl. versteckter Dateien |
-| `ll [dir]` | Funktion | Verzeichnislisting mit Größe, Datum, Farbe |
-| `t [dir]` | Funktion | `tree`-Ansicht, ignoriert `.git`, `node_modules`, `venv`, Build-Dirs |
+| `ll [dir]` | Funktion | Verzeichnislisting mit Größe, Datum und Farbe |
+| `l [dir]` | Funktion | Gleiches Listing mit versteckten Dateien und Ordnern |
+| `t [dir]` | Funktion | Baum mit leeren und versteckten Ordnern. Ignoriert `.git`, `node_modules`, `venv` und Build-Ordner. |
 | `i <pfad>` | Funktion | Metadaten: Typ, Größe, Rechte, Owner, mtime/ctime |
 | `catmd <datei>` | Funktion | Markdown/JSON/YAML farbig via `less` |
 | `catm <datei>` | Funktion | Wie `catmd`, ohne Pager |
@@ -137,7 +138,7 @@ Komma quoten: `f ',text'` — der PowerShell-Parser liest `,` sonst als Array-Op
 | Befehl | Beschreibung |
 |--------|--------------|
 | `f` / `ff` | Suche wie zsh |
-| `t` / `ll` / `l` | Baum / Listing / Kurzlisting |
+| `t` / `ll` / `l` | Baum / Listing / Listing inklusive versteckter Einträge |
 | `i` | Metadaten |
 | `catm` / `catmd` | farbiges Cat ohne/mit Pager |
 | `..` `...` `....` | 1/2/3 Ebenen hoch |

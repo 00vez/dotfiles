@@ -2,6 +2,9 @@
 #  .zshrc — portabel: macOS · Linux · WSL2 · Termux
 # --------------------------------------------------------------------
 
+# Keep the first occurrence of each PATH entry when reloading.
+typeset -gU PATH path
+
 # Portable PATH: brew für Apple Silicon, Intel und Linux/Linuxbrew + lokale Binaries.
 export PATH="$HOME/.local/bin:$HOME/Documents/.verapdf:/usr/local/bin:$PATH"
 [[ -d /opt/homebrew/bin ]] && export PATH="/opt/homebrew/bin:/opt/homebrew/sbin:$PATH"
@@ -495,10 +498,17 @@ _ff_impl() {
 f()  { _ff_impl 0 "$@" }
 ff() { _ff_impl 1 "$@" }
 
-# --- ll -------------------------------------------------------------
-unalias ll 2>/dev/null
-ll() {
+# --- l / ll ---------------------------------------------------------
+unalias l ll 2>/dev/null
+_list_dir() {
   setopt local_options null_glob extended_glob
+  local label="$1"
+  shift
+  if [[ "$label" == l ]]; then
+    setopt glob_dots
+  else
+    unsetopt glob_dots
+  fi
   local dir="." dirs_only=0
   if [[ "$1" == "*" ]]; then
     dirs_only=1
@@ -506,7 +516,7 @@ ll() {
   fi
   [[ -n "$1" ]] && dir="$1"
   if [[ ! -d "$dir" ]]; then
-    echo "ll: '$dir' is not a directory"
+    print -u2 -r -- "$label: '$dir' is not a directory"
     return 1
   fi
 
@@ -529,30 +539,30 @@ ll() {
     name="${fp:t}"
     _type_color "$fp"; color="$REPLY_COLOR"
     [[ -d "$fp" ]] && name="${name}/"
-    print -P "%F{8}${hsize}  ${mtime}%f  %F{$color}${name}%f"
+    print -Pr "%F{8}${hsize}  ${mtime}%f  %F{$color}${name//\%/%%}%f"
   done
 }
 
 # --- t --------------------------------------------------------------
+unalias t 2>/dev/null
 t() {
   _require tree || return 1
-  local dir="." dirs_only=0
+  local dirs_only=0
   if [[ "$1" == "*" ]]; then
     dirs_only=1
     shift
   fi
-  [[ -n "$1" && "$1" != -* ]] && dir="$1" && shift
   local ignore='.git|node_modules|__pycache__|.venv|venv|.pytest_cache|.mypy_cache|.tox|target|.next|.nuxt|.cache|.terraform|*.egg-info|dist|build|coverage|.idea|.vscode|.DS_Store'
   local -a dflag
   (( dirs_only )) && dflag=(-d)
-  tree -C --dirsfirst "${dflag[@]}" -I "$ignore" "$@" "$dir"
+  command tree -a -C --dirsfirst "${dflag[@]}" -I "$ignore" "$@"
 }
 
 alias f='noglob f'
 alias ff='noglob ff'
+ll() { _list_dir ll "$@" }
+l()  { _list_dir l "$@" }
 alias ll='noglob ll'
-unalias l 2>/dev/null
-l() { ll "$@" }
 alias l='noglob l'
 alias t='noglob t'
 
