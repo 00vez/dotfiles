@@ -83,11 +83,20 @@ path=("$HOME/custom/bin" $path)
 export EDITOR=nano
 ``
 
-Änderungen werden mit `reload` übernommen.
+Änderungen werden mit `reload` übernommen. In Zsh und PowerShell lädt der Befehl
+das aktive Profil neu. `✓` markiert das Profil und jedes gefundene Werkzeug.
+`✗` markiert fehlende Werkzeuge und zeigt ihren Einsatzbereich. Optionale Extras dürfen fehlen. Der Check installiert keine Pakete.
 
 Die `.zshrc.extra` liegt außerhalb des Git-Repositorys und bleibt bei
 Git-Updates erhalten. Die bestehende `.zshrc.local` bleibt weiterhin
 für den gerätespezifischen Prompt-Namen reserviert.
+
+In Zsh meldet `reload` zusätzlich, ob `~/.zshrc.extra` geladen wurde, leer
+ist oder fehlt. Bei `~/.zshrc.local` zeigt es den verwendeten Prompt-Namen
+oder den Grund, warum keiner angezeigt wird. Die Übersicht gibt keine Werte
+aus `.zshrc.extra` aus. Ein Syntaxfehler wird vor dem Laden erkannt. Meldet
+die Zusatzdatei beim Laden einen Fehler, liefert `reload` ihren Exitcode.
+Fehlende optionale Tools erscheinen in der Liste, während der Reload erfolgreich bleibt.
 
 ## Befehle (zsh)
 
@@ -102,9 +111,9 @@ für den gerätespezifischen Prompt-Namen reserviert.
 | `catmd <datei>` | Funktion | Markdown/JSON/YAML farbig via `less` |
 | `catm <datei>` | Funktion | Wie `catmd`, ohne Pager |
 | `py` | Alias | `python3` |
-| `reload` | Alias | `source ~/.zshrc` |
+| `reload` | Funktion | Profil neu laden und Abhängigkeiten prüfen |
 | `cl` | Alias | `clear` |
-| `cc` | Alias | `claude` (separat installieren) |
+| `cc` / `oc` | Alias | `claude` / `opencode` (Argumente wie `-v` gehen direkt ans jeweilige CLI) |
 
 ### Gemeinsame Kurzsyntax für Zsh und PowerShell
 
@@ -139,6 +148,8 @@ Die alten Inhaltspräfixe `,` und `,,` funktionieren weiterhin als
 | `t .` / `tt .` / `ll` / `l` | Baum / Listing / Listing inklusive versteckter Einträge |
 | `i` | Metadaten |
 | `catm` / `catmd` | farbiges Cat ohne/mit Pager |
+| `reload` | Aktives PowerShell-Profil neu laden und Abhängigkeiten prüfen |
+| `cc` / `oc` | Aliase für `claude` und `opencode`, z. B. `oc -v` |
 | `..` `...` `....` | 1/2/3 Ebenen hoch |
 
 ## Hinweise

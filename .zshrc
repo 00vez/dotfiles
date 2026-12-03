@@ -85,12 +85,35 @@ plugins=(git)
 
 # Suppress oh-my-zsh glob errors (missing caches/custom dirs).
 setopt NULL_GLOB
+typeset -g _dotfiles_prompt_name=''
+typeset -g _dotfiles_prompt_status='fehlt (optional)'
 if [[ -f $ZSH/oh-my-zsh.sh ]]; then
   source $ZSH/oh-my-zsh.sh
-  [[ -s ~/.zshrc.local ]] && { _pn=$(<~/.zshrc.local); [[ -n ${_pn//[[:space:]]/} ]] && PROMPT="%B%F{magenta}${_pn//\%/%%}%f%b $PROMPT"; unset _pn; }  # Prompt-Name
-else
-  _warn_tool oh-my-zsh
 fi
+if [[ -e ~/.zshrc.local || -L ~/.zshrc.local ]]; then
+  if [[ ! -f ~/.zshrc.local || ! -r ~/.zshrc.local ]]; then
+    _dotfiles_prompt_status='keine lesbare Datei'
+  else
+    _dotfiles_prompt_name=$(<~/.zshrc.local)
+    if [[ -z ${_dotfiles_prompt_name//[[:space:]]/} ]]; then
+      _dotfiles_prompt_status='leer'
+    elif [[ ! -f $ZSH/oh-my-zsh.sh ]]; then
+      _dotfiles_prompt_status='Name vorhanden, Oh My Zsh fehlt'
+    else
+      _pn=${(V)_dotfiles_prompt_name}
+      _pn=${_pn//\%/%%}
+      if [[ -o prompt_subst ]]; then
+        _pn=${_pn//\\/\\\\}
+        _pn=${_pn//\$/\\\$}
+        _pn=${_pn//\`/\\\`}
+      fi
+      PROMPT="%B%F{magenta}$_pn%f%b $PROMPT"
+      unset _pn
+      _dotfiles_prompt_status='aktiv'
+    fi
+  fi
+fi
+[[ -f $ZSH/oh-my-zsh.sh ]] || _warn_tool oh-my-zsh
 unsetopt NULL_GLOB
 
 # typesetsilent: verhindert "mtime=<wert>"-Fremdzeilen in f-Ausgabe durch doppelte local-Deklarationen.
@@ -685,9 +708,114 @@ bindkey '^I' _smart_tab
 
 # --- Aliase ---------------------------------------------------------
 alias py=python3
-alias reload="source ~/.zshrc"
+unalias reload 2>/dev/null
+_reload_dependencies() {
+  local tool selected check
+  local -a available=() missing=()
+  local -a checks=(
+    'python3|py, i, f/ff, t/tt' 'git|Git, Prompt' 'jq|JSON'
+    'pygmentize|YAML' 'mdcat|Markdown' 'less|JSON/YAML-Pager'
+    'fzf|optionale Fuzzy-Suche' 'claude|cc' 'opencode|oc'
+    'awk|i' 'du|i' 'readlink|i'
+    'uname|Plattformerkennung'
+  )
+  if [[ -r ~/.zshrc.extra ]]; then
+    checks+=('cat|lokale Profileinstellungen')
+  fi
+  if (( $+functions[sbdeploy] )); then
+    checks+=('curl|sbdeploy-Prüfung')
+  fi
+  for check in "${checks[@]}"; do
+    tool="${check%%|*}"
+    if whence -p "$tool" >/dev/null 2>&1; then
+      available+=("$tool")
+    else
+      missing+=("$tool — ${check#*|}")
+    fi
+  done
+
+  if _find_rg >/dev/null 2>&1; then
+    available+=(rg)
+  else
+    missing+=('rg — optionales ripgrep')
+  fi
+  if selected=$(whence -p fd 2>/dev/null) || selected=$(whence -p fdfind 2>/dev/null); then
+    available+=("${selected:t}")
+  else
+    missing+=('fd oder fdfind — optionale fzf-Dateisuche')
+  fi
+  for tool in zsh/stat zsh/datetime zsh/terminfo; do
+    if zmodload -e "$tool"; then
+      available+=("$tool")
+    else
+      missing+=("$tool — Zsh-Modul")
+    fi
+  done
+  if [[ -r "$ZSH/oh-my-zsh.sh" ]] && (( $+functions[_omz_source] )); then
+    available+=(oh-my-zsh)
+  else
+    missing+=('oh-my-zsh — Prompt und Completion')
+  fi
+  if (( $+functions[_zsh_autosuggest_start] )); then
+    available+=(zsh-autosuggestions)
+  else
+    missing+=('zsh-autosuggestions — Eingabevorschläge')
+  fi
+  if (( _hss_loaded )); then
+    available+=(zsh-history-substring-search)
+  else
+    missing+=('zsh-history-substring-search — Verlaufssuche per Pfeiltasten')
+  fi
+
+  if (( ${#available} )); then
+    printf '✓ %s\n' "${available[@]}"
+  fi
+  if (( ${#missing} )); then
+    printf '✗ %s\n' "${missing[@]}"
+  fi
+}
+
+reload() {
+  local reload_profile="${ZDOTDIR:-$HOME}/.zshrc"
+  local extra="$HOME/.zshrc.extra"
+  local load_status=0
+  if [[ ! -f "$reload_profile" || ! -r "$reload_profile" ]]; then
+    print -u2 -r -- "Reload fehlgeschlagen: keine lesbare Datei unter $reload_profile"
+    return 1
+  fi
+  if ! command zsh -fn "$reload_profile"; then
+    print -u2 -r -- "Reload fehlgeschlagen: Syntaxfehler in $reload_profile"
+    return 1
+  fi
+  if [[ -r "$extra" && -f "$extra" ]] && ! command zsh -fn "$extra" >/dev/null 2>&1; then
+    print -u2 -r -- "Reload fehlgeschlagen: Syntaxfehler in $extra"
+    return 1
+  fi
+  source "$reload_profile" || load_status=$?
+  if (( load_status )); then
+    print -u2 -r -- "Reload fehlgeschlagen: $reload_profile meldet Exitcode $load_status."
+    if [[ -n ${_dotfiles_extra_status:-} ]]; then
+      print -u2 -r -- "  .zshrc.extra: $_dotfiles_extra_status"
+    fi
+    return $load_status
+  fi
+  rehash
+  print -r -- "✓ $reload_profile"
+  if [[ "$_dotfiles_extra_status" == geladen ]]; then
+    print -r -- "✓ .zshrc.extra"
+  else
+    print -r -- "  .zshrc.extra: $_dotfiles_extra_status"
+  fi
+  if [[ "$_dotfiles_prompt_status" == aktiv ]]; then
+    print -r -- "✓ ${(V)_dotfiles_prompt_name}"
+  else
+    print -r -- "  .zshrc.local: $_dotfiles_prompt_status"
+  fi
+  _reload_dependencies
+}
 alias cl=clear
 alias cc=claude
+alias oc=opencode
 
 unalias catmd catm 2>/dev/null
 catmd() {
@@ -716,6 +844,19 @@ catm() {
 }
 
 # --- Machine-specific overrides -------------------------------------
-if [[ -r "$HOME/.zshrc.extra" ]]; then
-  source "$HOME/.zshrc.extra"
+typeset -g _dotfiles_extra_status='fehlt (optional)'
+_dotfiles_extra_rc=0
+if [[ -e ~/.zshrc.extra || -L ~/.zshrc.extra ]]; then
+  if [[ ! -f ~/.zshrc.extra || ! -r ~/.zshrc.extra ]]; then
+    _dotfiles_extra_status='keine lesbare Datei'
+    _dotfiles_extra_rc=1
+  elif [[ ! -s ~/.zshrc.extra ]]; then
+    _dotfiles_extra_status='leer'
+  elif source ~/.zshrc.extra; then
+    _dotfiles_extra_status='geladen'
+  else
+    _dotfiles_extra_rc=$?
+    _dotfiles_extra_status="Laden fehlgeschlagen (Exitcode $_dotfiles_extra_rc)"
+  fi
 fi
+return $_dotfiles_extra_rc

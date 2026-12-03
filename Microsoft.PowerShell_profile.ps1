@@ -12,7 +12,6 @@ function tten { & "$HOME\bin\tten.ps1" @args }
 function ttde { & "$HOME\bin\ttde.ps1" @args }
 function gst  { & git status }
 function gic  { & git clone @args}
-function oc { & opencode }
 
 
 function tailnet   { & "C:\Users\v\Documents\lib\llama_monitor\tailnet.ps1" }
@@ -172,11 +171,15 @@ function Write-Colored {
 }
 
 # f / ff / t / tt share the parser and walker with Zsh.
+function Find-DotfilesPython {
+    $pythonNames = if ($IsWindows) { 'python', 'python3' } else { 'python3', 'python' }
+    Get-Command $pythonNames -CommandType Application -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+}
+
 function Invoke-DotfilesFs {
     param([string]$Mode, [object[]]$Arguments)
-    $pythonNames = if ($IsWindows) { 'python', 'python3' } else { 'python3', 'python' }
-    $python = Get-Command $pythonNames -CommandType Application -ErrorAction SilentlyContinue |
-        Select-Object -First 1
+    $python = Find-DotfilesPython
     if (-not $python) { Write-Error 'f/ff/t/tt benötigen Python 3.'; return }
     # Native argument forwarding on Unix can expand a literal *.
     $json = ConvertTo-Json -InputObject @($Arguments) -Compress
@@ -822,10 +825,110 @@ function cath {
 # ---------------------------------------------------------------------------
 
 Set-Alias -Name cl  -Value Clear-Host
-if (Get-Command claude -ErrorAction SilentlyContinue) { Set-Alias -Name cc -Value claude }
+Set-Alias -Name cc -Value claude
+Set-Alias -Name oc -Value opencode
 if (Get-Command python -ErrorAction SilentlyContinue) { Set-Alias -Name py -Value python }
 
-function Invoke-Reload { . $PROFILE }
+function Invoke-ProfileDependencyCheck {
+    param([string]$ProfilePath)
+
+    $checks = [ordered]@{
+        git = 'gst'
+        python = 'py, ept, ops, wt'
+        jq = 'JSON-Farben'
+        pygmentize = 'YAML-Farben'
+        mdcat = 'Markdown-Darstellung'
+        claude = 'cc'
+        opencode = 'oc'
+        rg = 'optionales ripgrep'
+        fzf = 'optionale Fuzzy-Suche'
+        ssh = 'ssdm'
+        psmux = 'tn, ta, tl, tk'
+    }
+    $available = [System.Collections.Generic.List[string]]::new()
+    $missing = [System.Collections.Generic.List[string]]::new()
+    foreach ($tool in $checks.Keys) {
+        if (Get-Command $tool -CommandType Application -ErrorAction SilentlyContinue) {
+            $available.Add($tool)
+        }
+        else {
+            $missing.Add("$tool — $($checks[$tool])")
+        }
+    }
+    $python = Find-DotfilesPython
+    if ($python) {
+        if (-not $available.Contains('python') -or $python.Name -notin 'python', 'python.exe') {
+            $available.Add($python.Name)
+        }
+    }
+    else { $missing.Add('Python 3 — f/ff und t/tt') }
+    $finder = Get-Command fd, fdfind -CommandType Application -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+    if ($finder) { $available.Add($finder.Name) }
+    else { $missing.Add('fd oder fdfind — optionale Dateisuche') }
+    if ($IsWindows) {
+        if (Get-Module -Name Microsoft.WinGet.CommandNotFound) {
+            $available.Add('Microsoft.WinGet.CommandNotFound')
+        }
+        else {
+            $missing.Add('Microsoft.WinGet.CommandNotFound — optionale Befehlsvorschläge')
+        }
+        $helperPaths = [ordered]@{
+            tten = "$HOME\bin\tten.ps1"
+            ttde = "$HOME\bin\ttde.ps1"
+            tailnet = 'C:\Users\v\Documents\lib\llama_monitor\tailnet.ps1'
+            hardfetch = 'C:\Users\v\Documents\lib\hardfetch\bin\hardfetch.exe'
+            ept = 'C:\Users\v\Documents\lib\scripts\export_to_phone.py'
+            ops = 'C:\Users\v\documents\lib\ops-llama-ps\ops.py'
+            wt = 'C:\Users\v\Documents\lib\wt-whats-running\wt.py'
+            curfew = 'C:\Users\v\curfew.ps1'
+        }
+        foreach ($helperName in $helperPaths.Keys) {
+            if (Test-Path -LiteralPath $helperPaths[$helperName] -PathType Leaf) {
+                $available.Add($helperName)
+            }
+            else {
+                $missing.Add("$helperName — Datei fehlt: $($helperPaths[$helperName])")
+            }
+        }
+    }
+    Write-Host "✓ $ProfilePath"
+    foreach ($item in $available) { Write-Host "✓ $item" }
+    foreach ($item in $missing) { Write-Host "✗ $item" }
+}
+
+function Invoke-Reload {
+    $reloadPath = [string]$PROFILE
+    if (-not (Test-Path -LiteralPath $reloadPath -PathType Leaf)) {
+        Write-Error "Profil fehlt: $reloadPath"
+        return
+    }
+    $parseTokens = $null
+    $parseErrors = $null
+    $profileAst = [System.Management.Automation.Language.Parser]::ParseFile(
+        $reloadPath, [ref]$parseTokens, [ref]$parseErrors
+    )
+    if ($parseErrors.Count) {
+        Write-Error "Profil nicht geladen: $($parseErrors[0].Message)"
+        return
+    }
+    . $reloadPath
+
+    # Dot-sourcing inside a function creates local definitions. Publish profile
+    # commands so the reloaded definitions remain available at the prompt.
+    foreach ($statement in $profileAst.EndBlock.Statements) {
+        if ($statement -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+            $statement.Name -notlike '*:*') {
+            $functionItem = Get-Command $statement.Name -CommandType Function
+            Set-Item -LiteralPath "Function:global:$($statement.Name)" -Value $functionItem.ScriptBlock
+        }
+    }
+    foreach ($aliasName in 'cl', 'cc', 'oc', 'py', 'reload') {
+        $aliasItem = Get-Alias -Name $aliasName -ErrorAction SilentlyContinue
+        if ($aliasItem) { Set-Alias -Scope Global -Name $aliasName -Value $aliasItem.Definition }
+    }
+    Invoke-ProfileDependencyCheck -ProfilePath $reloadPath
+}
 Set-Alias -Name reload -Value Invoke-Reload
 
 function ..  { Set-Location .. }
