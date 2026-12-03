@@ -2,9 +2,9 @@
 """Shared f, ff, t and tt commands for Zsh and PowerShell."""
 import base64
 import fnmatch
+import heapq
 import json
 import os
-from pathlib import Path
 import re
 import stat
 import sys
@@ -111,10 +111,14 @@ class Options:
         self.root = value
 
 
+CONTROL_ESCAPES = {
+    code: {9: "\\t", 10: "\\n", 13: "\\r"}.get(code, f"\\x{code:02x}")
+    for code in (*range(32), 127)
+}
+
+
 def quoted_name(value):
-    return "".join(char if ord(char) >= 32 and ord(char) != 127 else
-                   {"\n": "\\n", "\r": "\\r", "\t": "\\t"}.get(char, f"\\x{ord(char):02x}")
-                   for char in value)
+    return value.translate(CONTROL_ESCAPES)
 
 
 def entries(path, options):
@@ -186,8 +190,8 @@ def human_size(size):
         size /= 1024
 
 
-def walk(options):
-    stack = [(options.root, 1)]
+def walk(root, options):
+    stack = [(root, 1)]
     while stack:
         folder, depth = stack.pop()
         for entry, is_dir, is_link in entries(folder, options):
@@ -196,26 +200,32 @@ def walk(options):
             yield entry, is_dir, is_link
 
 
-def content(entry, options):
-    raw = Path(entry.path).read_bytes()
+def read_matching_text(path, terms):
+    with open(path, "rb") as file:
+        raw = file.read()
     if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
         text = raw.decode("utf-16", errors="replace")
     elif b"\0" in raw:
         return None
     else:
         text = raw.decode("utf-8-sig", errors="replace")
-    lowered = text.casefold()
-    if not all(term in text if sensitive else term.casefold() in lowered for term, sensitive in options.terms):
-        return None
-    tags = [term for term in options.tags if term.casefold() in lowered]
+    folded = text.casefold() if terms else ""
+    if all(term in (text if sensitive else folded) for term, sensitive in terms):
+        return text
+    return None
+
+
+def preview(text, terms, options):
     lines = text.splitlines()
-    matches = {}
-    for index, line in enumerate(lines):
-        if any(term in line if sensitive else term.casefold() in line.casefold() for term, sensitive in options.terms):
-            for i in range(max(0, index - options.before), min(len(lines), index + options.after + 1)):
-                matches.setdefault(i, False)
-            matches[index] = True
-    return tags, [(i + 1, lines[i], matches[i]) for i in sorted(matches)]
+    context = set()
+    hits = set()
+    for i, line in enumerate(lines):
+        folded = line.casefold()
+        if any(term in (line if sensitive else folded) for term, sensitive in terms):
+            hits.add(i)
+            context.update(range(max(0, i - options.before), min(len(lines), i + options.after + 1)))
+    tags = [term for term in options.tags if term.casefold() in text.casefold()]
+    return tags, [(i + 1, lines[i], i in hits) for i in sorted(context)]
 
 
 def rank(entry, is_dir, extension):
@@ -240,31 +250,46 @@ def rank(entry, is_dir, extension):
 
 
 def search(options):
-    matches = []
-    for entry, is_dir, is_link in walk(options):
-        if is_dir != options.dirs or is_link:
-            continue
-        name = entry.name.casefold()
-        ext = os.path.splitext(name)[1]
-        if options.extensions and ext not in options.extensions:
-            continue
-        path = os.path.relpath(entry.path, options.root).replace(os.sep, "/")
-        if not all(fnmatch.fnmatchcase(path.casefold() if "/" in term else name,
-                                       term if "*" in term else f"*{term}*")
-                   for term in options.patterns):
-            continue
-        snippet = ([], [])
-        if options.terms or options.tags:
-            snippet = content(entry, options)
-            if snippet is None:
+    root = os.path.abspath(options.root)
+    root_prefix = root if root.endswith(os.sep) else root + os.sep
+    terms = [(term if sensitive else term.casefold(), sensitive) for term, sensitive in options.terms]
+    names = [(("/" in term), re.compile(fnmatch.translate(term if "*" in term else "*" + term + "*")))
+             for term in options.patterns]
+    has_content = bool(terms or options.tags)
+    limit = options.limit if options.limit is not None else (200 if terms else 0)
+    total = 0
+
+    def candidates():
+        nonlocal total
+        for entry, is_dir, is_link in walk(root, options):
+            if is_dir != options.dirs or is_link:
                 continue
-        matches.append((rank(entry, is_dir, ext[1:]), path.casefold(), path, is_dir, snippet))
-    matches.sort()
-    limit = options.limit if options.limit is not None else (200 if options.terms else 0)
-    shown = matches[:limit] if limit else matches
-    print(quoted_name(os.path.abspath(options.root)))
-    print(f"{len(shown)} / {len(matches)} Treffer")
-    for _, _, path, is_dir, (tags, lines) in shown:
+            name = entry.name.casefold()
+            ext = os.path.splitext(name)[1]
+            if options.extensions and ext not in options.extensions:
+                continue
+            path = entry.path[len(root_prefix):].replace(os.sep, "/")
+            normalized = path.casefold()
+            if not all(pattern.match(normalized if use_path else name) for use_path, pattern in names):
+                continue
+            text = read_matching_text(entry.path, terms) if has_content else ""
+            if text is None:
+                continue
+            total += 1
+            key = rank(entry, is_dir, ext[1:]), normalized, path
+            # Unlimited results retain only their rendered preview data.
+            excerpt = text if limit else preview(text, terms, options) if has_content else ([], [])
+            yield key, is_dir, excerpt
+
+    sort_key = lambda record: record[0]
+    shown = heapq.nsmallest(limit, candidates(), key=sort_key) if limit else sorted(candidates(), key=sort_key)
+    print(quoted_name(root))
+    print(f"{len(shown)} / {total} Treffer")
+    for (_, _, path), is_dir, excerpt in shown:
+        if limit:
+            tags, lines = preview(excerpt, terms, options) if has_content else ([], [])
+        else:
+            tags, lines = excerpt
         mark = f"  [{', '.join(quoted_name(tag) for tag in tags)}]" if tags else ""
         label = quoted_name(path) + ("/" if is_dir else "")
         print("  " + colored(label, is_dir) + mark)
