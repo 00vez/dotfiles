@@ -109,8 +109,7 @@ für den gerätespezifischen Prompt-Namen reserviert.
 ### Gemeinsame Kurzsyntax für Zsh und PowerShell
 
 `f`, `ff`, `t` und `tt` brauchen Python 3.8 oder neuer.
-In PowerShell liegt `dotfiles_fs.py` neben dem installierten Profil. Zsh findet
-die Datei neben der echten `.zshrc` im Checkout, auch bei einem Symlink.
+Die Befehle sind direkt im jeweiligen Profil enthalten.
 
 | Aufruf | Bedeutung |
 |---|---|
