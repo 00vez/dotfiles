@@ -97,7 +97,7 @@ für den gerätespezifischen Prompt-Namen reserviert.
 | `ff <args>` | Funktion | Wie `f`, inkl. versteckter Dateien |
 | `ll [dir]` | Funktion | Verzeichnislisting mit Größe, Datum und Farbe |
 | `l [dir]` | Funktion | Gleiches Listing mit versteckten Dateien und Ordnern |
-| `t [dir]` | Funktion | Baum mit leeren und versteckten Ordnern. Ignoriert `.git`, `node_modules`, `venv` und Build-Ordner. |
+| `t` / `tt` | Funktion | Verzeichnisbaum. `tt` zeigt auch versteckte Einträge. Beide zeigen leere Ordner. |
 | `i <pfad>` | Funktion | Metadaten: Typ, Größe, Rechte, Owner, mtime/ctime |
 | `catmd <datei>` | Funktion | Markdown/JSON/YAML farbig via `less` |
 | `catm <datei>` | Funktion | Wie `catmd`, ohne Pager |
@@ -106,39 +106,38 @@ für den gerätespezifischen Prompt-Namen reserviert.
 | `cl` | Alias | `clear` |
 | `cc` | Alias | `claude` (separat installieren) |
 
-### `f` / `ff` — Argumente
+### Gemeinsame Kurzsyntax für Zsh und PowerShell
 
-| Argument | Bedeutung |
-|----------|-----------|
-| `<name>` | Dateiname enthält `name` (case-insensitive, mehrere = UND) |
-| `.ext` | nur diese Endung (mehrere = ODER) |
-| `dir/` | nur in diesem Verzeichnis suchen |
-| `,text` | Inhalt enthält `text` (case-insensitive) |
-| `,,text` | Inhalt enthält `text` (case-sensitive) |
-| `*` | nur Verzeichnisse anzeigen |
-| `*N` | max. N Treffer (`*0` = unbegrenzt) |
-| `:N` | maximale Suchtiefe |
-| `-N` | N Zeilen Kontext um Content-Treffer |
-| `-v` | zeigt äquivalenten `rg`/`grep`-Befehl |
+`f`, `ff`, `t` und `tt` brauchen Python 3.8 oder neuer.
+In PowerShell liegt `dotfiles_fs.py` neben dem installierten Profil. Zsh findet
+die Datei neben der echten `.zshrc` im Checkout, auch bei einem Symlink.
 
-Beispiele: `f .py`, `f ,TODO`, `f .py ,def main src/`, `f test *20`, `f ,TODO -2`.
+| Aufruf | Bedeutung |
+|---|---|
+| `f` / `ff` / `t` / `tt` | Kurzhilfe, auch mit `-h` oder `--help` |
+| `f report .txt .ps1 src/` | Name enthält `report`. Endung `.txt` oder `.ps1`. Suche in `src/`. |
+| `ff %TODO %%Fixme` | Beide Begriffe müssen in einer Datei vorkommen. `%%` beachtet Groß-/Kleinschreibung. |
+| `ff .ps1 '%def main' -2 *20` | Zwei Kontextzeilen und höchstens 20 Dateien. `*0` zeigt alle. |
+| `f * src/ :2` | Nur Ordner unter `src/`, bis Tiefe 2. `:1` zeigt direkte Kinder. |
+| `t .` / `tt .` | Baum mit leeren Ordnern. `tt` zeigt auch versteckte Einträge. |
+| `tt * src/ :2` | Nur Ordner im Baum, bis Tiefe 2. |
+| `tt . -a` | Vollständiger Baum inklusive sonst ausgeblendeter Ordner. |
 
-`f`/`ff` sind `noglob` – `*` und Klammern nicht escapen.
-Default-Limit bei Content-Suche: 200 (mit `*0` abschaltbar).
-
-### Sortierung
-
-`txt > md > exec > Bild > Video > Code > Rest`, innerhalb einer Kategorie neueste zuerst.
+Beide Bäume haben kein 100er-Limit. `:0` bedeutet unbegrenzte Tiefe. Ohne
+`-a` bleiben `.git`, `node_modules`, Cache- und Build-Ordner
+ausgeblendet. Verzeichnislinks und Junctions werden nicht rekursiv verfolgt.
+Inhaltssuche zeigt standardmäßig bis zu 200 Dateien mit der Gesamtzahl der Treffer.
+Die alten Inhaltspräfixe `,` und `,,` funktionieren weiterhin als
+Übergang. `%` und `%%` lassen sich in beiden Shells direkt eingeben.
 
 ## Befehle (PowerShell, Windows)
 
 `Microsoft.PowerShell_profile.ps1` deckt die Suche in pwsh 7 ab.
-Komma quoten: `f ',text'` — der PowerShell-Parser liest `,` sonst als Array-Operator.
 
 | Befehl | Beschreibung |
 |--------|--------------|
 | `f` / `ff` | Suche wie zsh |
-| `t` / `ll` / `l` | Baum / Listing / Listing inklusive versteckter Einträge |
+| `t .` / `tt .` / `ll` / `l` | Baum / Listing / Listing inklusive versteckter Einträge |
 | `i` | Metadaten |
 | `catm` / `catmd` | farbiges Cat ohne/mit Pager |
 | `..` `...` `....` | 1/2/3 Ebenen hoch |
